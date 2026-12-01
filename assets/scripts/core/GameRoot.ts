@@ -1,6 +1,7 @@
-import { _decorator, Component, Node, Label, director, sys } from 'cc';
+import { _decorator, Component, Node, Label, director, Sprite, SpriteFrame, UITransform, Color, resources } from 'cc';
 import { AdManager } from './AdManager';
 import { Analytics } from './Analytics';
+import { AudioManager } from './AudioManager';
 import { LevelController } from './LevelController';
 import { LEVELS, MODES, LevelConfig, PuzzleMode } from '../levels/LevelConfig';
 
@@ -32,6 +33,14 @@ export class GameRoot extends Component {
             anNode.addComponent(Analytics);
             uiRoot.addChild(anNode);
         }
+        if (!AudioManager.instance) {
+            const audioNode = new Node('AudioManager');
+            audioNode.addComponent(AudioManager);
+            uiRoot.addChild(audioNode);
+        }
+
+        // 角色吉祥物：哥特少女（原创 Wednesday 气质），常驻左下角旁观收纳
+        this._addMascot(uiRoot);
 
         const ctrlNode = uiRoot.getChildByName('LevelController');
         this._levelController = ctrlNode?.getComponent(LevelController) ?? null;
@@ -39,6 +48,20 @@ export class GameRoot extends Component {
         this._modeLabel = labelNode?.getComponent(Label) ?? null;
 
         this._showModeSelect();
+    }
+
+    /** 常驻角色立绘：原创哥特少女，放在 Canvas 左下角，不拦截触摸 */
+    private _addMascot(uiRoot: Node): void {
+        if (uiRoot.getChildByName('Mascot')) return;
+        const node = new Node('Mascot');
+        node.addComponent(UITransform).setContentSize(150, 215);
+        node.setPosition(-290, -180, 0);
+        const sprite = node.addComponent(Sprite);
+        sprite.color = new Color(255, 255, 255, 210);
+        resources.load('art/wednesday-goth/spriteFrame', SpriteFrame, (err, sf) => {
+            if (!err && sf) sprite.spriteFrame = sf;
+        });
+        uiRoot.addChild(node);
     }
 
     /** 模式选择界面：头部产品的「多模式聚合 + 逐级解锁」 */

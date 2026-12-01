@@ -35,7 +35,7 @@ export class Analytics extends Component {
     }
 
     /** 关卡维度埋点：进入、卡关、提示、广告、通关、失败。 */
-    public trackLevel(levelId: string, action: 'enter' | 'stuck' | 'hint' | 'ad' | 'pass' | 'fail', extra?: Record<string, string | number>): void {
+    public trackLevel(levelId: string, action: 'enter' | 'stuck' | 'hint' | 'ad' | 'pass' | 'fail' | 'sort' | 'hold', extra?: Record<string, string | number>): void {
         this.track(`level_${action}`, { level_id: levelId, ...extra });
     }
 

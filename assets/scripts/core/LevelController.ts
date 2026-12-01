@@ -1,19 +1,15 @@
-import { _decorator, Component, Node, Label, Sprite, UITransform, Vec3, Color, director, resources, Texture2D, SpriteFrame, builtinResMgr } from 'cc';
-import { LevelConfig, SortItem, BinTarget, ItemCategory, CATEGORY_INFO } from '../levels/LevelConfig';
+import { _decorator, Component, Node, Label, Sprite, UITransform, Vec3, Color, tween, resources, SpriteFrame, builtinResMgr } from 'cc';
+import { LevelConfig, SortItem, BinTarget, CATEGORY_INFO } from '../levels/LevelConfig';
 import { AdManager, AdSlot } from './AdManager';
 import { Analytics } from './Analytics';
+import { AudioManager, Sfx } from './AudioManager';
 
 const { ccclass, property } = _decorator;
 
 /**
  * 收纳整理关卡控制器 —— 堆叠寻物 + 分类消除（Room Sort 玩法）。
- * 核心机制（对齐 Amochiroom Puzzle / 不停找找找）：
- * 1. 混乱场景物品分层堆叠，只有顶层（layer 最小且未被遮挡）可点击。
- * 2. 点中物品 → 若匹配当前收纳箱分类则直接入箱，不匹配则进暂存槽。
- * 3. 收纳箱集齐 need 个 → 消除，解锁新箱。
- * 4. 暂存槽满 → 看广告扩容（新增临时格子）或复活。
- * 5. 全部物品归位 → 展示「乱→整洁」对比图（核心爽点）。
- * 难度线性平缓上升，不靠突然抬难度倒逼广告。
+ * 反馈层：点击音效 + 飞入动画 + 错误抖动 + 集齐弹跳 + 通关对比图缩放。
+ * 音频遵守三端限制：首次交互解锁、8 通道池、短音效不依赖静音开关。
  */
 @ccclass('LevelController')
 export class LevelController extends Component {
@@ -37,17 +33,14 @@ export class LevelController extends Component {
     private _hintOffered: boolean = false;
     private _hintsUsed: number = 0;
     private _finished: boolean = false;
-    /** 引擎内置白色精灵帧：Sprite 必须先有 spriteFrame 才渲染，单纯设 color 不会显示 */
+    private _animating: boolean = false;
     private _whiteFrame: SpriteFrame | null = null;
 
     private _getWhiteFrame(): SpriteFrame | null {
-        if (!this._whiteFrame) {
-            this._whiteFrame = builtinResMgr.get<SpriteFrame>('ui-sprite-frame') ?? null;
-        }
+        if (!this._whiteFrame) this._whiteFrame = builtinResMgr.get<SpriteFrame>('ui-sprite-frame') ?? null;
         return this._whiteFrame;
     }
 
-    /** 给节点加一个纯色 Sprite（ Cocos 3.x 必须 spriteFrame + color 才显示） */
     private _addColorSprite(node: Node, color: Color): void {
         const sprite = node.addComponent(Sprite);
         sprite.spriteFrame = this._getWhiteFrame();
@@ -62,11 +55,13 @@ export class LevelController extends Component {
         this._slotCapacity = level.slotCapacity;
         this._slots = new Array(this._slotCapacity).fill(null);
         this._finished = false;
+        this._animating = false;
         this._hintOffered = false;
         this._stuckTimer = 0;
         this._hintsUsed = 0;
 
         if (this.taskLabel) this.taskLabel.string = level.task;
+        if (this.resultPanel) this.resultPanel.active = false;
         this._buildBins();
         this._buildSlots();
         this._buildItems();
@@ -83,8 +78,6 @@ export class LevelController extends Component {
             this._onTimeUp();
             return;
         }
-
-        // 卡关 10 秒没有进展 → 引导广告提示（高转化点位）
         this._stuckTimer += dt;
         if (this._stuckTimer > 10 && !this._hintOffered) {
             this._hintOffered = true;
@@ -94,51 +87,73 @@ export class LevelController extends Component {
         this._updateHUD();
     }
 
-    /** 点击物品：只有顶层可拿 */
+    /** 点击物品：只有顶层可拿；解锁音频 → 飞入动画 → 数据结算 */
     public onItemTapped(itemId: string): void {
-        if (this._finished || !this._level) return;
+        if (this._finished || !this._level || this._animating) return;
         const item = this._items.find(i => i.id === itemId);
         if (!item) return;
 
-        // 堆叠判定：若同区域有更小 layer 的未拾取物品压着它 → 不可拿
+        // 必须在真实用户手势回调里解锁，否则浏览器 / 微信静默拒绝音频
+        AudioManager.instance?.unlock();
+        AudioManager.instance?.play(Sfx.CLICK);
+
         const blocked = this._items.some(other =>
-            other.id !== item.id &&
-            other.layer < item.layer &&
-            Math.abs(other.x - item.x) < 0.12 &&
-            Math.abs(other.y - item.y) < 0.12
+            other.id !== item.id && other.layer < item.layer &&
+            Math.abs(other.x - item.x) < 0.12 && Math.abs(other.y - item.y) < 0.12
         );
         if (blocked) {
+            AudioManager.instance?.play(Sfx.WRONG);
             if (this.taskLabel) this.taskLabel.string = 'Clear the items on top first!';
+            this._shakeNode(this.itemLayer?.getChildByName(itemId));
             Analytics.instance?.trackLevel(this._level.id, 'fail', { reason: 'blocked', item: itemId });
             return;
         }
 
-        this._stuckTimer = 0;
         const bin = this._bins.find(b => b.target.category === item.category && b.count < b.target.need);
-
-        if (bin) {
-            // 匹配收纳箱 → 直接入箱
-            bin.count++;
-            Analytics.instance?.trackLevel(this._level.id, 'hint', { action: 'sort', category: item.category });
-            if (bin.count >= bin.target.need) {
-                this._onBinCleared(bin);
-            }
-        } else {
-            // 不匹配 → 进暂存槽
-            const emptyIdx = this._slots.findIndex(s => s === null);
-            if (emptyIdx === -1) {
-                this._onSlotsFull();
-                return;
-            }
-            this._slots[emptyIdx] = item;
-            Analytics.instance?.trackLevel(this._level.id, 'hint', { action: 'hold', category: item.category });
+        const emptyIdx = this._slots.findIndex(s => s === null);
+        if (!bin && emptyIdx === -1) {
+            AudioManager.instance?.play(Sfx.WRONG);
+            this._shakeNode(this.slotLayer);
+            this._onSlotsFull();
+            return;
         }
 
-        // 从场景移除
-        this._items = this._items.filter(i => i.id !== itemId);
+        this._animating = true;
+        this._stuckTimer = 0;
+        const node = this.itemLayer?.getChildByName(itemId) ?? null;
+        const targetNode = bin
+            ? this.binLayer?.getChildByName(`bin_${item.category}`)
+            : this.slotLayer?.getChildByName(`slot_${emptyIdx}`);
+        const target = this._getLocalTarget(targetNode);
+
+        AudioManager.instance?.play(bin ? Sfx.WHOOSH : Sfx.WRONG);
+        if (node && target) {
+            tween(node)
+                .to(0.22, { position: target, scale: new Vec3(0.3, 0.3, 1) }, { easing: 'quadIn' })
+                .call(() => this._applyTap(item, bin, emptyIdx))
+                .start();
+        } else {
+            this._applyTap(item, bin, emptyIdx);
+        }
+    }
+
+    /** 动画结束后真正结算数据 */
+    private _applyTap(item: SortItem, bin: { target: BinTarget; count: number } | undefined, emptyIdx: number): void {
+        if (bin) {
+            bin.count++;
+            AudioManager.instance?.play(Sfx.SORT);
+            Analytics.instance?.trackLevel(this._level!.id, 'sort', { category: item.category });
+            if (bin.count >= bin.target.need) this._onBinCleared(bin);
+        } else if (emptyIdx >= 0) {
+            this._slots[emptyIdx] = item;
+            Analytics.instance?.trackLevel(this._level!.id, 'hold', { category: item.category });
+        }
+
+        this._items = this._items.filter(i => i.id !== item.id);
         this._buildItems();
         this._buildSlots();
         this._buildBins();
+        this._animating = false;
 
         if (this._items.length === 0 && this._bins.every(b => b.count >= b.target.need)) {
             this._onWin();
@@ -147,14 +162,41 @@ export class LevelController extends Component {
         }
     }
 
-    /** 收纳箱集齐 → 消除 */
+    /** 把目标节点的世界坐标转成 itemLayer 本地坐标（自动处理各层偏移） */
+    private _getLocalTarget(target: Node | null | undefined): Vec3 | null {
+        if (!target || !this.itemLayer) return null;
+        const transform = this.itemLayer.getComponent(UITransform);
+        if (!transform) return null;
+        return transform.convertToNodeSpaceAR(target.getWorldPosition(new Vec3()));
+    }
+
+    /** 错误反馈：左右抖动 */
+    private _shakeNode(node: Node | null | undefined): void {
+        if (!node) return;
+        const x = node.position.x;
+        const y = node.position.y;
+        tween(node)
+            .to(0.05, { position: new Vec3(x + 12, y, 0) })
+            .to(0.05, { position: new Vec3(x - 12, y, 0) })
+            .to(0.05, { position: new Vec3(x, y, 0) })
+            .start();
+    }
+
+    /** 收纳箱集齐 → 音效 + 弹跳 */
     private _onBinCleared(bin: { target: BinTarget; count: number }): void {
+        AudioManager.instance?.play(Sfx.BIN_CLEAR);
+        const node = this.binLayer?.getChildByName(`bin_${bin.target.category}`);
+        if (node) {
+            tween(node)
+                .to(0.12, { scale: new Vec3(1.25, 1.25, 1) })
+                .to(0.14, { scale: new Vec3(1, 1, 1) })
+                .start();
+        }
         Analytics.instance?.trackLevel(this._level!.id, 'pass', { action: 'bin_cleared', category: bin.target.category });
-        // 暂存槽中若有匹配已清空箱子的物品，尝试自动归位（策略空间）
         this._tryAutoRefill();
     }
 
-    /** 暂存槽里若有当前需要的物品，自动入箱（减少手动操作，保留策略） */
+    /** 暂存槽里若有当前需要的物品，自动入箱 */
     private _tryAutoRefill(): void {
         let changed = true;
         while (changed) {
@@ -174,19 +216,14 @@ export class LevelController extends Component {
         this._buildSlots();
         this._buildBins();
 
-        if (this._items.length === 0 && this._slots.every(s => s === null)) {
-            this._onWin();
-        }
+        if (this._items.length === 0 && this._slots.every(s => s === null)) this._onWin();
     }
 
-    /** 暂存槽满 → 广告扩容（新增 2 个格子） */
+    /** 暂存槽满 → 广告扩容 */
     private _onSlotsFull(): void {
         if (this.taskLabel) this.taskLabel.string = 'No space! Watch an ad for +2 slots.';
         AdManager.instance?.showRewarded(AdSlot.EXTRA_TIME, (res) => {
-            if (!res.success) {
-                this._onLose();
-                return;
-            }
+            if (!res.success) { this._onLose(); return; }
             this._slotCapacity += 2;
             this._slots.push(null, null);
             Analytics.instance?.trackLevel(this._level!.id, 'ad', { slot: 'expand_slots' });
@@ -194,11 +231,14 @@ export class LevelController extends Component {
         });
     }
 
-    /** 提示：看广告后高亮可拿的顶层物品 */
+    /** 提示：看广告后高亮线索 */
     public onHintClicked(): void {
         if (!this._level) return;
+        AudioManager.instance?.unlock();
+        AudioManager.instance?.play(Sfx.CLICK);
         AdManager.instance?.showRewarded(AdSlot.HINT, (res) => {
             if (!res.success) return;
+            AudioManager.instance?.play(Sfx.HINT);
             this._hintsUsed++;
             Analytics.instance?.trackLevel(this._level!.id, 'hint', { via: 'ad' });
             if (this.taskLabel) this.taskLabel.string = this._level!.hint;
@@ -206,11 +246,12 @@ export class LevelController extends Component {
         });
     }
 
-    /** 时间到 → +180s 救场（头部数据转化率最高的点位） */
+    /** 时间到 → +180s 救场 */
     private _onTimeUp(): void {
         AdManager.instance?.showRewarded(AdSlot.EXTRA_TIME, (res) => {
             if (res.success) {
                 this._timeLeft = 180;
+                AudioManager.instance?.play(Sfx.HINT);
                 Analytics.instance?.trackLevel(this._level!.id, 'ad', { slot: AdSlot.EXTRA_TIME });
             } else {
                 this._onLose();
@@ -218,23 +259,30 @@ export class LevelController extends Component {
         });
     }
 
-    /** 通关 → 展示乱→整洁对比图，强化「回归秩序」钩子 */
+    /** 通关 → 乱→整洁对比图 + 缩放入场 */
     private _onWin(): void {
         if (this._finished) return;
         this._finished = true;
         if (!this._level) return;
+        AudioManager.instance?.play(Sfx.WIN);
         Analytics.instance?.trackLevel(this._level.id, 'pass', { hints: this._hintsUsed, time_left: Math.round(this._timeLeft) });
         if (this.taskLabel) this.taskLabel.string = this._level.winText;
 
         if (this.beforeImage) this._loadSprite(this.beforeImage, this._level.sceneMessy);
         if (this.afterImage) this._loadSprite(this.afterImage, this._level.sceneTidy);
-        if (this.resultPanel) this.resultPanel.active = true;
-
+        if (this.resultPanel) {
+            this.resultPanel.active = true;
+            this.resultPanel.setScale(0.8, 0.8, 1);
+            tween(this.resultPanel)
+                .to(0.35, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+                .start();
+        }
         AdManager.instance?.showInterstitial('level_complete');
     }
 
     private _onLose(): void {
         this._finished = true;
+        AudioManager.instance?.play(Sfx.WRONG);
         if (this._level) Analytics.instance?.trackLevel(this._level.id, 'fail', { reason: 'slots_full_or_timeout' });
         if (this.taskLabel) this.taskLabel.string = 'Messy again! Try sorting smarter.';
     }
