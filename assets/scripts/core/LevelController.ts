@@ -1,4 +1,4 @@
-import { _decorator, Component, Node, Label, Sprite, UITransform, Vec3, Color, director, resources, Texture2D, SpriteFrame } from 'cc';
+import { _decorator, Component, Node, Label, Sprite, UITransform, Vec3, Color, director, resources, Texture2D, SpriteFrame, builtinResMgr } from 'cc';
 import { LevelConfig, SortItem, BinTarget, ItemCategory, CATEGORY_INFO } from '../levels/LevelConfig';
 import { AdManager, AdSlot } from './AdManager';
 import { Analytics } from './Analytics';
@@ -37,6 +37,22 @@ export class LevelController extends Component {
     private _hintOffered: boolean = false;
     private _hintsUsed: number = 0;
     private _finished: boolean = false;
+    /** 引擎内置白色精灵帧：Sprite 必须先有 spriteFrame 才渲染，单纯设 color 不会显示 */
+    private _whiteFrame: SpriteFrame | null = null;
+
+    private _getWhiteFrame(): SpriteFrame | null {
+        if (!this._whiteFrame) {
+            this._whiteFrame = builtinResMgr.get<SpriteFrame>('ui-sprite-frame') ?? null;
+        }
+        return this._whiteFrame;
+    }
+
+    /** 给节点加一个纯色 Sprite（ Cocos 3.x 必须 spriteFrame + color 才显示） */
+    private _addColorSprite(node: Node, color: Color): void {
+        const sprite = node.addComponent(Sprite);
+        sprite.spriteFrame = this._getWhiteFrame();
+        sprite.color = color;
+    }
 
     public load(level: LevelConfig): void {
         this._level = level;
@@ -240,12 +256,12 @@ export class LevelController extends Component {
             const info = CATEGORY_INFO[b.target.category];
             const node = new Node(`bin_${b.target.category}`);
             node.addComponent(UITransform).setContentSize(110, 100);
-            node.addComponent(Sprite).color = Color.fromHEX(new Color(), info.color);
+            this._addColorSprite(node, Color.fromHEX(new Color(), info.color));
             const label = node.addComponent(Label);
             label.string = `${info.label}\n${b.count}/${b.target.need}`;
             label.fontSize = 16;
             label.color = new Color(255, 255, 255, 255);
-            node.setPosition(x, 260, 0);
+            node.setPosition(x, 0, 0);
             this.binLayer.addChild(node);
             x += 160;
         }
@@ -258,12 +274,11 @@ export class LevelController extends Component {
         for (let i = 0; i < this._slotCapacity; i++) {
             const node = new Node(`slot_${i}`);
             node.addComponent(UITransform).setContentSize(56, 56);
-            const sprite = node.addComponent(Sprite);
             const item = this._slots[i];
-            sprite.color = item
+            this._addColorSprite(node, item
                 ? Color.fromHEX(new Color(), CATEGORY_INFO[item.category].color)
-                : new Color(70, 70, 80, 200);
-            node.setPosition(x, -260, 0);
+                : new Color(70, 70, 80, 200));
+            node.setPosition(x, 0, 0);
             this.slotLayer.addChild(node);
             x += 62;
         }
@@ -275,7 +290,7 @@ export class LevelController extends Component {
         for (const item of this._items) {
             const node = new Node(item.id);
             node.addComponent(UITransform).setContentSize(60, 60);
-            node.addComponent(Sprite).color = Color.fromHEX(new Color(), CATEGORY_INFO[item.category].color);
+            this._addColorSprite(node, Color.fromHEX(new Color(), CATEGORY_INFO[item.category].color));
             node.setPosition(item.x * 600 - 300, 200 - item.y * 400, 0);
             node.on(Node.EventType.TOUCH_END, () => this.onItemTapped(item.id), this);
             this.itemLayer.addChild(node);
