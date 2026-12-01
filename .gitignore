@@ -1,8 +1,7 @@
 library/
 temp/
 local/
-profiles/
 build/
+profiles/
 node_modules/
-*.log
 .DS_Store
