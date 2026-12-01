@@ -1,19 +1,82 @@
 {
   "ver": "1.0.22",
-  "importer": "texture",
+  "importer": "image",
   "imported": true,
-  "uuid": "41b29526-4458-47e8-ab3d-7d2c4dd41c62",
+  "uuid": "0e21418f-8f67-40fe-9dc8-277fdbecb393",
   "files": [
+    ".jpg",
     ".json"
   ],
-  "subMetas": {},
+  "subMetas": {
+    "6c48a": {
+      "importer": "texture",
+      "uuid": "0e21418f-8f67-40fe-9dc8-277fdbecb393@6c48a",
+      "displayName": "wednesday-goth",
+      "id": "6c48a",
+      "name": "texture",
+      "ver": "1.0.21",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {},
+      "userData": {
+        "wrapModeS": "clamp-to-edge",
+        "wrapModeT": "clamp-to-edge",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "none",
+        "premultiplyAlpha": false,
+        "anisotropy": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "0e21418f-8f67-40fe-9dc8-277fdbecb393"
+      }
+    },
+    "f9941": {
+      "ver": "1.0.9",
+      "importer": "sprite-frame",
+      "uuid": "0e21418f-8f67-40fe-9dc8-277fdbecb393@f9941",
+      "imported": true,
+      "files": [
+        ".json"
+      ],
+      "subMetas": {},
+      "userData": {
+        "wrapModeS": "repeat",
+        "wrapModeT": "repeat",
+        "minfilter": "linear",
+        "magfilter": "linear",
+        "mipfilter": "none",
+        "premultiplyAlpha": false,
+        "anisotropy": 1,
+        "trimType": "auto",
+        "trimThreshold": 1,
+        "rotated": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "trimX": 0,
+        "trimY": 0,
+        "width": 640,
+        "height": 916,
+        "rawWidth": 640,
+        "rawHeight": 916,
+        "borderTop": 0,
+        "borderBottom": 0,
+        "borderLeft": 0,
+        "borderRight": 0,
+        "isUuid": true,
+        "imageUuidOrDatabaseUri": "0e21418f-8f67-40fe-9dc8-277fdbecb393@6c48a",
+        "atlasUuid": "",
+        "packable": true
+      },
+      "displayName": "wednesday-goth",
+      "id": "f9941",
+      "name": "spriteFrame"
+    }
+  },
   "userData": {
-    "minfilter": "linear",
-    "magfilter": "linear",
-    "mipfilter": "linear",
-    "wrapMode": "clamp",
-    "wrapModeS": "repeat",
-    "wrapModeT": "repeat",
-    "anisotropy": 0
+    "type": "sprite-frame",
+    "redirect": "0e21418f-8f67-40fe-9dc8-277fdbecb393@f9941",
+    "hasAlpha": false
   }
 }

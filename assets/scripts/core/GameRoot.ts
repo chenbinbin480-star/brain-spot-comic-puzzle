@@ -41,6 +41,8 @@ export class GameRoot extends Component {
 
         // 角色吉祥物：哥特少女（原创 Wednesday 气质），常驻左下角旁观收纳
         this._addMascot(uiRoot);
+        // 背景：古堡混乱场景图（避免黑底）
+        this._setupBackground(uiRoot);
 
         const ctrlNode = uiRoot.getChildByName('LevelController');
         this._levelController = ctrlNode?.getComponent(LevelController) ?? null;
@@ -62,6 +64,17 @@ export class GameRoot extends Component {
             if (!err && sf) sprite.spriteFrame = sf;
         });
         uiRoot.addChild(node);
+    }
+
+    /** 给场景里的 Background 节点加载古堡图，避免黑底 */
+    private _setupBackground(uiRoot: Node): void {
+        const bg = uiRoot.getChildByName('Background');
+        if (!bg) return;
+        const sprite = bg.getComponent(Sprite);
+        if (!sprite) return;
+        resources.load('art/castle-messy/spriteFrame', SpriteFrame, (err, sf) => {
+            if (!err && sf) sprite.spriteFrame = sf;
+        });
     }
 
     /** 模式选择界面：头部产品的「多模式聚合 + 逐级解锁」 */

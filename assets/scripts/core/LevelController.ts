@@ -1,5 +1,5 @@
 import { _decorator, Component, Node, Label, Sprite, UITransform, Vec3, Color, tween, resources, SpriteFrame, builtinResMgr } from 'cc';
-import { LevelConfig, SortItem, BinTarget, CATEGORY_INFO } from '../levels/LevelConfig';
+import { LevelConfig, SortItem, BinTarget, ItemCategory, CATEGORY_INFO } from '../levels/LevelConfig';
 import { AdManager, AdSlot } from './AdManager';
 import { Analytics } from './Analytics';
 import { AudioManager, Sfx } from './AudioManager';
@@ -35,6 +35,7 @@ export class LevelController extends Component {
     private _finished: boolean = false;
     private _animating: boolean = false;
     private _whiteFrame: SpriteFrame | null = null;
+    private _justClearedCategory: ItemCategory | null = null;
 
     private _getWhiteFrame(): SpriteFrame | null {
         if (!this._whiteFrame) this._whiteFrame = builtinResMgr.get<SpriteFrame>('ui-sprite-frame') ?? null;
@@ -153,6 +154,11 @@ export class LevelController extends Component {
         this._buildItems();
         this._buildSlots();
         this._buildBins();
+        // 弹跳必须在 rebuild 之后：_buildBins 会 removeAllChildren，之前 tween 的节点会被销毁
+        if (this._justClearedCategory !== null) {
+            this._bounceBin(this._justClearedCategory);
+            this._justClearedCategory = null;
+        }
         this._animating = false;
 
         if (this._items.length === 0 && this._bins.every(b => b.count >= b.target.need)) {
@@ -182,18 +188,22 @@ export class LevelController extends Component {
             .start();
     }
 
-    /** 收纳箱集齐 → 音效 + 弹跳 */
+    /** 收纳箱集齐 → 音效 + 弹跳（弹跳延后到 rebuild 之后，否则节点会被 removeAllChildren 删掉） */
     private _onBinCleared(bin: { target: BinTarget; count: number }): void {
         AudioManager.instance?.play(Sfx.BIN_CLEAR);
-        const node = this.binLayer?.getChildByName(`bin_${bin.target.category}`);
-        if (node) {
-            tween(node)
-                .to(0.12, { scale: new Vec3(1.25, 1.25, 1) })
-                .to(0.14, { scale: new Vec3(1, 1, 1) })
-                .start();
-        }
+        this._justClearedCategory = bin.target.category;
         Analytics.instance?.trackLevel(this._level!.id, 'pass', { action: 'bin_cleared', category: bin.target.category });
         this._tryAutoRefill();
+    }
+
+    /** 在 _buildBins() 之后调用，对刚集齐的箱子做弹跳反馈 */
+    private _bounceBin(category: ItemCategory): void {
+        const node = this.binLayer?.getChildByName(`bin_${category}`);
+        if (!node) return;
+        tween(node)
+            .to(0.12, { scale: new Vec3(1.25, 1.25, 1) })
+            .to(0.14, { scale: new Vec3(1, 1, 1) })
+            .start();
     }
 
     /** 暂存槽里若有当前需要的物品，自动入箱 */
