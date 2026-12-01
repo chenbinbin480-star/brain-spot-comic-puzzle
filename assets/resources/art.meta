@@ -1,1 +1,9 @@
-{"ver": "1.1.0", "uuid": "ddd01b6c-d9fc-43be-a050-7538d543a9a4", "importer": "directory", "importerVersion": 2}
+{
+  "ver": "1.2.0",
+  "importer": "directory",
+  "imported": true,
+  "uuid": "ddd01b6c-d9fc-43be-a050-7538d543a9a4",
+  "files": [],
+  "subMetas": {},
+  "userData": {}
+}

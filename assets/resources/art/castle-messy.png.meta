@@ -1,1 +1,19 @@
-{"ver": "1.1.0", "uuid": "9591c4a3-f6fa-43ac-83ca-2a61babdd487", "importer": "texture", "userData": {"minfilter": "linear", "magfilter": "linear", "mipfilter": "linear", "wrapMode": "clamp"}}
+{
+  "ver": "1.0.22",
+  "importer": "texture",
+  "imported": true,
+  "uuid": "9591c4a3-f6fa-43ac-83ca-2a61babdd487",
+  "files": [
+    ".json"
+  ],
+  "subMetas": {},
+  "userData": {
+    "minfilter": "linear",
+    "magfilter": "linear",
+    "mipfilter": "linear",
+    "wrapMode": "clamp",
+    "wrapModeS": "repeat",
+    "wrapModeT": "repeat",
+    "anisotropy": 0
+  }
+}
